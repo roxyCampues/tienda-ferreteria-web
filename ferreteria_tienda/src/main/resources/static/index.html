@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tienda de Ferretería - Catálogo</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+  <!-- Cabecera Principal -->
+  <header class="main-header">
+    <div class="header-container">
+      <div class="brand">
+        <a href="index.html">
+          <h2>Ferretería <span>Mi Negocio</span></h2>
+        </a>
+      </div>
+
+      <div class="search-bar">
+        <input type="text" id="searchInput" placeholder="¿Qué estás buscando hoy?">
+        <button type="button" id="searchBtn"><i class="bi bi-search"></i> Buscar</button>
+      </div>
+
+      <div class="header-actions">
+        <a href="login.html" class="user-action">
+          <i class="bi bi-person-circle"></i>
+          <span class="text">Iniciar sesión</span>
+        </a>
+        <div class="cart-action" id="cartBtn">
+          <i class="bi bi-cart3"></i>
+          <span class="cart-count" id="cartCount">0</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenido Principal -->
+  <main class="main-container">
+    <section class="catalog-header">
+      <h2>Catálogo de Productos</h2>
+      <div class="category-filters">
+        <button class="filter-btn active" data-categoria="todos">Todos</button>
+        <button class="filter-btn" data-categoria="herramientas">Herramientas</button>
+        <button class="filter-btn" data-categoria="construcción">Construcción</button>
+        <button class="filter-btn" data-categoria="electricidad">Electricidad</button>
+      </div>
+    </section>
+
+    <section class="product-grid" id="productGrid">
+    </section>
+  </main>
+
+  <script>
+    let todosLosProductos = [];
+    let totalProductosCarrito = 0;
+
+    async function cargarProductos() {
+      try {
+        const response = await fetch('/api/productos');
+        if (!response.ok) throw new Error('Error al obtener productos');
+        todosLosProductos = await response.json();
+        renderizarProductos(todosLosProductos);
+      } catch (error) {
+        console.error('Error:', error);
+        document.getElementById('productGrid').innerHTML = '<p>Error al cargar el catálogo.</p>';
+      }
+    }
+
+    function renderizarProductos(productos) {
+      const productGrid = document.getElementById('productGrid');
+      productGrid.innerHTML = '';
+      if (productos.length === 0) {
+        productGrid.innerHTML = '<p>No se encontraron productos.</p>';
+        return;
+      }
+      productos.forEach(producto => {
+        const card = document.createElement('div');
+        card.classList.add('product-card');
+        const imagenUrl = producto.imagenUrl || 'https://via.placeholder.com/200?text=Ferretería';
+        card.innerHTML = `
+          <img src="${imagenUrl}" alt="${producto.nombre}" class="product-img">
+          <h3 class="product-title">${producto.nombre}</h3>
+          <div class="product-price">$${Number(producto.precioUnitario).toFixed(2)}</div>
+          <button class="btn-add-cart" onclick="agregarAlCarrito(${producto.id})">
+            <i class="bi bi-cart-plus"></i> Agregar
+          </button>
+        `;
+        productGrid.appendChild(card);
+      });
+    }
+
+    function agregarAlCarrito(productoId) {
+      totalProductosCarrito++;
+      const cartCount = document.getElementById('cartCount');
+      if (cartCount) cartCount.innerText = totalProductosCarrito;
+    }
+
+    function filtrarProductos() {
+      const texto = document.getElementById('searchInput').value.toLowerCase().trim();
+      const filtrados = todosLosProductos.filter(p => p.nombre.toLowerCase().includes(texto));
+      renderizarProductos(filtrados);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      cargarProductos();
+      document.getElementById('searchInput').addEventListener('input', filtrarProductos);
+      document.getElementById('searchBtn').addEventListener('click', filtrarProductos);
+
+      const filterBtns = document.querySelectorAll('.filter-btn');
+      filterBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          filterBtns.forEach(b => b.classList.remove('active'));
+          e.target.classList.add('active');
+          const categoria = e.target.getAttribute('data-categoria');
+          if (categoria === 'todos') {
+            renderizarProductos(todosLosProductos);
+          } else {
+            const filtrados = todosLosProductos.filter(p => p.categoria && p.categoria.toLowerCase() === categoria);
+            renderizarProductos(filtrados);
+          }
+        });
+      });
+    });
+  </script>
+</body>
+</html>

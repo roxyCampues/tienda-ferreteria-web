@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Pedidos - Ferretería</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+
+<body class="bg-light">
+
+    <!-- Navegación superior -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/index.html">🛠️ Ferretería Tienda</a>
+            <div>
+                <a href="/index.html" class="btn btn-outline-light btn-sm">Ir al Catálogo</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container my-4">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2 class="fw-bold mb-0">Listado de Pedidos</h2>
+            
+            <!-- Filtro por Estado -->
+            <div class="d-flex align-items-center gap-2">
+                <label for="filtroEstado" class="fw-semibold text-nowrap">Filtrar por estado:</label>
+                <select id="filtroEstado" class="form-select form-select-sm" onchange="filtrarPedidos()">
+                    <option value="TODOS">Todos</option>
+                    <option value="COMPLETADO">Completados</option>
+                    <option value="CANCELADO">Cancelados</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="table-responsive bg-white p-4 rounded shadow-sm">
+            <table class="table table-hover align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th>ID</th>
+                        <th>Cliente</th>
+                        <th>Tipo Venta</th>
+                        <th>Estado</th>
+                        <th>Método Pago</th>
+                        <th>Total</th>
+                        <th>Fecha</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody id="tabla-pedidos">
+                    <!-- Se llena dinámicamente con JS -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Modal para ver el detalle del pedido -->
+    <div class="modal fade" id="detalleModal" tabindex="-1" aria-labelledby="detalleModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title" id="detalleModalLabel">Detalle del Pedido #<span id="modal-pedido-id"></span></h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <table class="table table-striped align-middle">
+                        <thead>
+                            <tr>
+                                <th>Producto</th>
+                                <th>Cantidad</th>
+                                <th>Precio Unitario</th>
+                                <th>Subtotal</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-detalle-body">
+                            <!-- Se llena dinámicamente -->
+                        </tbody>
+                    </table>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        let modalDetalle;
+        let todosLosPedidos = [];
+
+        document.addEventListener("DOMContentLoaded", () => {
+            modalDetalle = new bootstrap.Modal(document.getElementById('detalleModal'));
+            cargarPedidos();
+        });
+
+        function cargarPedidos() {
+            fetch('/api/pedidos')
+                .then(response => response.json())
+                .then(pedidos => {
+                    todosLosPedidos = pedidos;
+                    renderizarTabla(todosLosPedidos);
+                })
+                .catch(error => {
+                    console.error('Error cargando pedidos:', error);
+                    const tbody = document.getElementById('tabla-pedidos');
+                    tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger">Error al cargar los pedidos desde la base de datos.</td></tr>`;
+                });
+        }
+
+        function renderizarTabla(pedidos) {
+            const tbody = document.getElementById('tabla-pedidos');
+            tbody.innerHTML = '';
+
+            if (pedidos.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted">No hay pedidos registrados con este criterio.</td></tr>`;
+                return;
+            }
+
+            pedidos.forEach(pedido => {
+                const clienteNombre = pedido.usuario ? pedido.usuario.nombre : 'Cliente Mostrador';
+                const fechaFormateada = pedido.creadoEn ? new Date(pedido.creadoEn).toLocaleString() : 'N/A';
+                
+                let badgeClass = 'bg-success';
+                if (pedido.estado === 'CANCELADO') badgeClass = 'bg-danger';
+                else if (pedido.estado === 'PENDIENTE') badgeClass = 'bg-warning text-dark';
+
+                const fila = document.createElement('tr');
+                fila.innerHTML = `
+                    <td>#${pedido.id}</td>
+                    <td>${clienteNombre}</td>
+                    <td>${pedido.tipoVenta || 'MOSTRADOR'}</td>
+                    <td><span class="badge ${badgeClass}">${pedido.estado}</span></td>
+                    <td>${pedido.metodoPago || 'EFECTIVO'}</td>
+                    <td class="fw-bold">$${(pedido.montoTotal || pedido.total || 0).toFixed(2)}</td>
+                    <td>${fechaFormateada}</td>
+                    <td>
+                        <button class="btn btn-sm btn-info text-white me-1" onclick="verDetalle(${pedido.id})">Ver Detalle</button>
+                        ${pedido.estado !== 'CANCELADO' ? 
+                            `<button class="btn btn-sm btn-outline-danger" onclick="cancelarPedido(${pedido.id})">Cancelar</button>` : 
+                            '<span class="text-muted small">Sin acciones</span>'
+                        }
+                    </td>
+                `;
+                tbody.appendChild(fila);
+            });
+        }
+
+        function filtrarPedidos() {
+            const estadoSeleccionado = document.getElementById('filtroEstado').value;
+            if (estadoSeleccionado === 'TODOS') {
+                renderizarTabla(todosLosPedidos);
+            } else {
+                const filtrados = todosLosPedidos.filter(p => p.estado === estadoSeleccionado);
+                renderizarTabla(filtrados);
+            }
+        }
+
+        function verDetalle(id) {
+            fetch(`/api/pedidos/${id}`)
+                .then(response => response.json())
+                .then(pedido => {
+                    document.getElementById('modal-pedido-id').textContent = pedido.id;
+                    const tbody = document.getElementById('tabla-detalle-body');
+                    tbody.innerHTML = '';
+
+                    if (pedido.detalles && pedido.detalles.length > 0) {
+                        pedido.detalles.forEach(item => {
+                            const nombreProducto = item.producto ? item.producto.nombre : 'Producto N/A';
+                            const precio = item.precioUnitario || (item.producto ? item.producto.precio : 0);
+                            const subtotal = item.cantidad * precio;
+
+                            const fila = document.createElement('tr');
+                            fila.innerHTML = `
+                                <td>${nombreProducto}</td>
+                                <td>${item.cantidad}</td>
+                                <td>$${precio.toFixed(2)}</td>
+                                <td>$${subtotal.toFixed(2)}</td>
+                            `;
+                            tbody.appendChild(fila);
+                        });
+                    } else {
+                        tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">No hay detalles registrados para este pedido.</td></tr>`;
+                    }
+
+                    modalDetalle.show();
+                })
+                .catch(error => {
+                    console.error('Error al obtener el detalle del pedido:', error);
+                    alert('No se pudo cargar el detalle del pedido.');
+                });
+        }
+
+        function cancelarPedido(id) {
+            if (!confirm(`¿Estás seguro de que deseas cancelar el pedido #${id}? El stock será devuelto al inventario.`)) {
+                return;
+            }
+
+            fetch(`/api/pedidos/${id}/cancelar`, {
+                method: 'PUT'
+            })
+            .then(response => {
+                if (!response.ok) throw new Error('Error al cancelar el pedido');
+                return response.text();
+            })
+            .then(mensaje => {
+                alert(mensaje);
+                cargarPedidos();
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('No se pudo cancelar el pedido.');
+            });
+        }
+    </script>
+</body>
+</html>
